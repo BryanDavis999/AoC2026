@@ -2,20 +2,16 @@ from pathlib import Path
 
 from ortools.sat.python import cp_model
 
-CONNECTIONS = {
-    "|": frozenset("NS"),
-    "-": frozenset("EW"),
-    "F": frozenset("SE"),
-    "7": frozenset("SW"),
-    "L": frozenset("NE"),
-    "J": frozenset("NW"),
-    "#": frozenset(),
-}
+CONNECTION_ITEMS = (("|","NS"), ("-","EW"), ("F","SE"), ("7","SW"), ("L","NE"), ("J","NW"), ("#",""))
+CONNECTIONS = {k:frozenset(v) for k,v in CONNECTION_ITEMS}
 SHAPES = ('|', '-', 'F', '7', 'L', 'J')
-SHAPE_FOR_CONNECTIONS = {directions: shape for shape, directions in CONNECTIONS.items() if shape in SHAPES}
+SHAPE_FOR_CONNECTIONS = {v:k for k,v in CONNECTIONS.items() if k in SHAPES}
 
 BASE_TIME = {"|": 2, "-": 3, "F": 5, "7": 7, "L": 11, "J": 13}
 DIRECTIONS = ((0, -1, "N", "S"), (1, 0, "E", "W"), (0, 1, "S", "N"), (-1, 0, "W", "E"))
+
+def tile_cost(tile, x, y):
+    return BASE_TIME[tile] * (1 + y + 1000 * x)
 
 def parse_board(data):
     return [line.strip() for line in data.splitlines() if line.strip()]
@@ -54,9 +50,6 @@ def propagate_constraints(domains, width, height):
             return domains
         domains = updated
 
-def tile_cost(tile, x, y):
-    return BASE_TIME[tile] * (1 + y + 1000 * x)
-
 def print_time(domains):
     return sum(
         tile_cost(shape, x, y) for (x, y), shapes in domains.items()
@@ -72,44 +65,47 @@ def build_loop_model(board):
     positions = [(x, y) for y, row in enumerate(board) for x, tile in enumerate(row) if tile != "#"]
     index = {position: i for i, position in enumerate(positions)} #OR tools circuit arcs have integer node IDs
     model = cp_model.CpModel()
-    arcs = []
-    arc_vars = {}
+    arcs = [] # (u, v, bool) for the model
+    arc_vars = {} # u,v to its bool(u->v) for the conversion back later
+
+    def is_shared_boundary_open(tile, direction, other, opposite):
+        wants_here = None if tile == "." else direction in CONNECTIONS[tile]
+        wants_there = None if other == "." else opposite in CONNECTIONS[other]
+        return wants_here if wants_there is None else wants_there if wants_here is None else wants_here
+        #assume wants_here is wants_there if both aren't none
 
     for x, y in positions:
         tile = board[y][x]
 
         for dx, dy, direction, opposite in ((1, 0, "E", "W"), (0, 1, "S", "N")): #just LR & UD
             neighbor = (x + dx, y + dy)
-            if neighbor not in index: #skip if outside graph or #
-                continue
+            if neighbor not in index: continue #skip if outside graph or #
             other = board[neighbor[1]][neighbor[0]]
 
-            wants_here = None if tile == "." else direction in CONNECTIONS[tile]
-            wants_there = None if other == "." else opposite in CONNECTIONS[other]
-            required = wants_here if wants_there is None else wants_there if wants_here is None else wants_here
-            #assume wants_here is wants_there if both aren't none
-
+            condition = is_shared_boundary_open(tile, direction, other, opposite)
             u, v = index[x, y], index[neighbor]
             forward, backward = model.new_bool_var(f"{u}_{v}"), model.new_bool_var(f"{v}_{u}")
+            if condition is not None: model.add(forward + backward == int(condition))
+
             arcs.extend(((u, v, forward), (v, u, backward)))
             arc_vars[u, v], arc_vars[v, u] = forward, backward
-            if required is not None:
-                model.add(forward + backward == int(required))
 
     model.add_circuit(arcs)
     return model, positions, arc_vars
 
 def solved_loop_shapes(positions, arc_vars, solver):
-    directions = [set() for _ in positions]
-    direction_for_delta = {(dx, dy): direction for dx, dy, direction, _ in DIRECTIONS}
-    opposite = {direction: other for _, _, direction, other in DIRECTIONS}
+    directions = [set() for _ in positions] # eventually every set should have 2 directions
+    direction_for_delta = {(dx, dy): direction for dx, dy, direction, _ in DIRECTIONS} # (1,0) -> E
+    opposite = {direction: other for _, _, direction, other in DIRECTIONS} # E -> W
+
     for (u, v), variable in arc_vars.items():
-        if solver.value(variable):
+        if solver.value(variable): # false implies directed arc wasn't selected
             x1, y1 = positions[u]
             x2, y2 = positions[v]
             direction = direction_for_delta[x2 - x1, y2 - y1]
             directions[u].add(direction)
             directions[v].add(opposite[direction])
+
     return [SHAPE_FOR_CONNECTIONS[frozenset(connected)] for connected in directions]
 
 def part2(data):
