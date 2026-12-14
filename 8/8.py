@@ -1,6 +1,6 @@
-from pathlib import Path
-
-data = Path("input.txt").read_text().strip()
+SEED = "bdmwrvhq"
+START = 1514
+LENGTH = 16
 
 def get_step_length(step): # Forward pass of triangular number sequence
     return ((step - 1) * step // 2)
@@ -22,23 +22,14 @@ def letter_at(seed, index):
 def password(seed, start, length):
     return "".join(letter_at(seed, start + offset - 1) for offset in range(length))
 
-def parse_input(data):
-    lines = data.splitlines()
-    seed = lines[0].split(": ", 1)[1]
-    start = int(lines[1].split(": ", 1)[1])
-    length = int(lines[2].split(": ", 1)[1])
-    return seed, start, length
+def part1():
+    return password(SEED, START, LENGTH)
 
-def part1(data):
-    seed, start, length = parse_input(data)
-    return password(seed, start, length)
-
-def part2(data):
-    seed, start, length = parse_input(data)
-    return password(seed, start + 100_000_000_000_000, length)
+def part2():
+    return password(SEED, START + 100_000_000_000_000, LENGTH)
 
 assert password("abcde", 60, 8) == "dceacbed"
 assert password("abcde", 100_000_000_000_060, 8) == "edebcaac"
 
-print(part1(data))
-print(part2(data))
+print(part1())
+print(part2())
