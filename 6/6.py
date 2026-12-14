@@ -13,8 +13,7 @@ def parse_graph(data):
             graph[neighbor].add(light)
     return graph
 
-def distances_from(graph, start):
-    #Why is it always BFS lmao
+def BFS(graph, start):
     distances = {start: 0}
     queue = [start]
     while queue:
@@ -30,7 +29,7 @@ def get_x_y_coordinates(graph):
     side = int(len(graph)**0.5) - 1
     corners = [light for light, neighbors in graph.items() if len(neighbors) == 2]
 
-    corner_distances = {corner: distances_from(graph, corner) for corner in corners}
+    corner_distances = {corner: BFS(graph, corner) for corner in corners}
     a = corners[0]
     b = min(corners[1], corners[2], key=lambda corner:corner_distances[a][corner])
 
@@ -49,7 +48,7 @@ def reposition_target(graph, real_ancs, target):
 
     for flip in (False, True):
         for sx, sy in ((-1, -1), (-1, 1), (1, -1), (1, 1)):
-            def transform(point):
+            def transform(point, flip=flip, sx=sx, sy=sy):
                 x, y = point
                 if flip: x, y = y, x
                 return sx * x, sy * y
