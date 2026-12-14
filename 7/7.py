@@ -23,7 +23,7 @@ def parse_equations(data):
             names.add(reference)
             coefficients = {name: 1, reference: -1}
             result = (dx, dy)
-            # "A is -19,-27 from B? -> {A:1, B:-1}, (-19,-27)
+            # "A is -19,-27 from B" -> {A:1, B:-1}, (-19,-27)
         # elif definition.startswith("between "):
         else:
             first, _, second = definition[len("between "):].partition(" and ")
