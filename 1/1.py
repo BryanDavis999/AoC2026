@@ -1,6 +1,6 @@
 from collections import Counter
-from pathlib import Path
 from math import prod
+from pathlib import Path
 
 data = [int(l) for l in Path("input.txt").read_text().strip().splitlines()]
 

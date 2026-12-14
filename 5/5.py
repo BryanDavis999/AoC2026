@@ -14,14 +14,13 @@ def press(value, button):
         return int(str(value).replace(str(button[1]), str(button[2])))
     if op == "oct":
         return int(oct(value)[2:])
-    if op == "bksp":
-        return value // 10
+    return value // 10 #bksp
 
 def part1(buttons):
     reachable = {0}
     frontier = {0}
 
-    for i in range(3):
+    for _ in range(3):
         next_frontier = {press(value, button) for value in frontier for button in buttons}
         frontier = next_frontier
         reachable.update(next_frontier)

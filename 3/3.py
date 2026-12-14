@@ -2,13 +2,13 @@ from pathlib import Path
 
 data = Path("input.txt").read_text().strip()
 
-def get_tree_rep(grid):
+def get_tree_representations(grid):
     return {(x, y) for y, row in enumerate(grid) for x, pos in enumerate(row) if pos == "#"}
 
 def part1(data):
     grid = [line.strip() for line in data.splitlines() if line.strip()]
     height, width = len(grid), len(grid[0])
-    trees = get_tree_rep(grid)
+    trees = get_tree_representations(grid)
 
     squares = 0
     for x, y in trees:
@@ -22,7 +22,7 @@ def part1(data):
 def part2(data):
     grid = [line.strip() for line in data.splitlines() if line.strip()]
     height, width = len(grid), len(grid[0])
-    trees = get_tree_rep(grid)
+    trees = get_tree_representations(grid)
 
     def check_is_tree_on_map(x, y):
         return (0 <= x < width and 0 <= y < height and (x,y) in trees)
@@ -42,7 +42,6 @@ def part2(data):
                 squares += 1
 
     return squares // 4
-
 
 one_square = "#...#\n.....\n.....\n.....\n#...#"
 five_squares = "#.#.#\n.....\n#.#.#\n.....\n#.#.#"
