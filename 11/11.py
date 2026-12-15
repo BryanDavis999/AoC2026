@@ -15,7 +15,7 @@ def parse_program(data):
         else:
             operation, value = "-", int(expression.removesuffix(" - acc"))
         if condition:
-            _, operator, threshold = condition[0].split()
+            _, operator, threshold = condition[0].split() # [0] cause of the *
             condition = (operator, int(threshold))
         else:
             condition = None
@@ -26,8 +26,8 @@ def part1(data):
     accumulator = 2026
     for operation, value, condition in parse_program(data):
         if condition:
-            operator, threshold = condition
-            if not (accumulator < threshold if operator == "<" else accumulator > threshold):
+            cond_op, threshold = condition
+            if not (accumulator < threshold if cond_op == "<" else accumulator > threshold):
                 continue
         accumulator = accumulator + value if operation == "+" else value - accumulator
 
@@ -37,36 +37,39 @@ def merge_intervals(intervals):
     merged = []
     for low, high in sorted(intervals): #sort by lower bound
         if merged and low <= merged[-1][1] + 1:
-            merged[-1] = merged[-1][0], max(merged[-1][1], high)
+            merged[-1] = merged[-1][0], max(merged[-1][1], high) #(lowest low by sort, highest high by max)
         else:
             merged.append((low, high))
     return merged
 
+def handle_condition(condition):
+    # "blah blah if acc < 10" -> skip range : (10, inf) & apply_range : (-inf, 9)
+    if condition:
+        operator, threshold = condition
+        apply_range = (float("-inf"), threshold - 1) if operator == "<" else (threshold + 1, float("inf"))
+        skip_range = (threshold, float("inf")) if operator == "<" else (float("-inf"), threshold)
+    else:
+        apply_range = (float("-inf"), float("inf"))
+        skip_range = None
+    return apply_range, skip_range
+
 def part2(data):
-    intervals = [(2026, 2026)]
+    intervals = [(2026, 2026)] #singleton set {2026}
     for operation, value, condition in reversed(parse_program(data)):
         previous = []
-        if condition:
-            operator, threshold = condition
-            apply_range = (float("-inf"), threshold - 1) if operator == "<" else (threshold + 1, float("inf"))
-            skip_range = (threshold, float("inf")) if operator == "<" else (float("-inf"), threshold)
-        else:
-            apply_range = (float("-inf"), float("inf"))
-            skip_range = None
+        apply_range, skip_range = handle_condition(condition)
+        # a single conditional doubles the set at worst case (acc = acc + len(set) if acc < max(set) + 1)
+
+        def add_intersect(a,b,c,d, previous=previous):
+            # A=[a,b]; B=[c,d]; A^B = [max(a,c), min(b,d)]
+            left, right = max(a, c), min(b, d)
+            if left <= right: previous.append((left, right))
 
         for low, high in intervals:
-            if skip_range:
-                left, right = max(low, skip_range[0]), min(high, skip_range[1])
-                if left <= right:
-                    previous.append((left, right))
-
-            if operation == "+":
-                left, right = low - value, high - value
-            else:
-                left, right = value - high, value - low
-            left, right = max(left, apply_range[0]), min(right, apply_range[1])
-            if left <= right:
-                previous.append((left, right))
+            if skip_range: add_intersect(low, high, skip_range[0], skip_range[1]) # intersect pre-op with skip range
+            if operation == "+": left, right = low - value, high - value
+            else: left, right = value - high, value - low
+            add_intersect(left, right, apply_range[0], apply_range[1]) #intersect post-op with apply range
 
         intervals = merge_intervals(previous)
     return sum(high - low + 1 for low, high in intervals)
