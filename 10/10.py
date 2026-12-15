@@ -1,10 +1,9 @@
-import heapq
+from heapq import heappop, heappush
 from math import prod
 from pathlib import Path
 
 data = Path("input.txt").read_text().strip()
 MOVES = ((0, -1), (1, 0), (0, 1), (-1, 0))
-
 
 def get_regions(data):
     result, current = [], []
@@ -18,9 +17,7 @@ def get_regions(data):
         result.append(current)
     return result
 
-
 def get_connected_areas(rows):
-    #get all the connected areas
     tiles = {(x, y) for y, row in enumerate(rows) for x, tile in enumerate(row) if tile != "#"}
     connected_areas = []
     while tiles:
@@ -40,7 +37,6 @@ def get_connected_areas(rows):
         connected_areas.append((area, robot, shelter))
     return connected_areas
 
-
 def manhattan_BFS(rows):
     total = 0
     for area, start, goal in get_connected_areas(rows):
@@ -59,16 +55,15 @@ def get_automata(rows):
     automata = []
     for area, start, goal in get_connected_areas(rows):
         #get all transitions for each bot
-        reverse = {tile: set() for tile in area}
+        reverse = {tile: set() for tile in area} #for the reverse BFS
         transitions = {}
         for x, y in area:
             next_tiles = tuple(
                 (x + dx, y + dy) if (x + dx, y + dy) in area else (x, y) #if blocked, stay
                 for dx, dy in MOVES
-            )
+            ) # 1 move for each cardinal direction
             transitions[x, y] = next_tiles
-            for tile in next_tiles:
-                reverse[tile].add((x, y))
+            for tile in next_tiles: reverse[tile].add((x, y))
 
         #reverse BFS for each tile for the heuristic
         distances = {goal: 0}
@@ -85,22 +80,23 @@ def get_automata(rows):
 
 def automata_a_star(rows):
     automata = get_automata(rows)
-    initial_state = tuple(machine[0] for machine in automata)
-    heuristic = lambda state: max(machine[2].get(tile) for machine, tile in zip(automata, state))
+    initial_positions = tuple(machine[0] for machine in automata)
+    heuristic = lambda positions: max(machine[2].get(position) for machine, position in zip(automata, positions))
+    frontier = [(heuristic(initial_positions), 0, initial_positions)] #smart guess, steps, positions
+    best = {initial_positions: 0} #map positions to steps
 
-    frontier = [(heuristic(initial_state), 0, initial_state)]
-    best = {initial_state: 0}
     while frontier:
-        _, steps, state = heapq.heappop(frontier)
-        if steps != best[state]: continue
-        if heuristic(state) == 0: return steps
+        _, steps, combo_pos = heappop(frontier)
+        if steps != best[combo_pos]: continue #suboptimal way to reach position combo
+        if heuristic(combo_pos) == 0: return steps #all machines at shelter
         for move in range(4):
-            following = tuple(machine[1][tile][move] for machine, tile in zip(automata, state))
-            estimate = heuristic(following)
-            if estimate is not None and steps + 1 < best.get(following, float("inf")):
-                best[following] = steps + 1
-                heapq.heappush(frontier, (steps + 1 + estimate, steps + 1, following))
-    raise ValueError("No broadcast sequence reaches all shelters")
+            next_move = tuple(machine[1][tile][move] for machine, tile in zip(automata, combo_pos))
+            if steps + 1 < best.get(next_move, float("inf")):
+                estimate = heuristic(next_move)
+                best[next_move] = steps + 1
+                heappush(frontier, (estimate + steps + 1, steps + 1, next_move))
+
+    raise ValueError("Something went wrong")
 
 def part1(data):
     return prod(manhattan_BFS(region) for region in get_regions(data))
