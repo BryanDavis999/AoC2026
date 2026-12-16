@@ -25,7 +25,7 @@ def parse_rooms(data):
         rooms[header[0].split('"')[1]] = {"recursive": recursive, "mundane": mundane}
     return rooms
 
-def mundane_costs(rooms): #BFS for every mundane room source door to target door
+def mundane_costs(rooms): #4 BFS runs for every mundane room, 1 for each source
     def get_doors(grid):
         height, width = len(grid), len(grid[0])
         return {
@@ -54,72 +54,68 @@ def mundane_costs(rooms): #BFS for every mundane room source door to target door
                         queue.append(neighbor)
             for target_side, target in doors:
                 costs[name][source_side, target_side] = distance.get(target, inf)
-    return costs
+    return costs #4x4 matrix
 
-def compose_room(template, costs):
+def compose_room(template, old_traversal_costs): #multi source dijkstra
     size = len(template)
-    result = {} # 4x4 matrix of movement costs
+    new_traversal_costs = {}
     for source_side in SIDES:
-        #initialize from outer edges
         distance, queue = {}, []
-        def dijkstra_step(x, y, side, steps, cost, distance=distance, queue=queue):
-            state = (x, y, side)
-            if steps + cost < distance.get(state, inf):
-                distance[state] = steps + cost
-                heappush(queue, (steps + cost, state))
 
-        def check_on_boundary(side, x, y, size=size):
+        def dijkstra_step(x, y, side, accumulated_cost, transition_cost, distance=distance, queue=queue):
+            state = (x, y, side)
+            potential_cost = accumulated_cost + transition_cost
+            if potential_cost < distance.get(state, inf):
+                distance[state] = potential_cost
+                heappush(queue, (potential_cost, state))
+
+        def check_on_boundary_wall(side, x, y, size=size):
             return (
                 (side == "N" and y == 0) or (side == "S" and y == size - 1) or
                 (side == "W" and x == 0) or (side == "E" and x == size - 1)
             )
-        #initialize sides
+
+        #initialize sides from the outer edges
         for y, row in enumerate(template):
             for x, _ in enumerate(row):
-                if (check_on_boundary(source_side, x, y)):
+                if (check_on_boundary_wall(source_side, x, y)):
                     dijkstra_step(x, y, source_side, 0, 0)
 
         while queue: #dijkstras
-            steps, (x, y, entry_side) = heappop(queue)
-            if distance[x, y, entry_side] != steps: #skip stale entries
-                continue
+            current_distance, (x, y, entry_side) = heappop(queue)
+            if distance[x, y, entry_side] != current_distance: continue #skip stale entries
 
             # Walk through this child room to any of its other sides.
             for exit_side in SIDES:
-                cost = costs[template[y][x]][entry_side, exit_side]
-                dijkstra_step(x, y, exit_side, steps, cost)
+                transition_cost = old_traversal_costs[template[y][x]][entry_side, exit_side]
+                dijkstra_step(x, y, exit_side, current_distance, transition_cost)
 
             # Cross the doorway into the neighboring child room.
             dx, dy = MOVE[entry_side]
             nx, ny = x + dx, y + dy
-            if 0 <= nx < size and 0 <= ny < size:
-                dijkstra_step(nx, ny, OPPOSITE[entry_side], steps, 1)
+            if 0 <= nx < size and 0 <= ny < size: #make sure we're still in the room
+                dijkstra_step(nx, ny, OPPOSITE[entry_side], current_distance, 1) #crossing shared doorway costs 1
 
         for target_side in SIDES:
             candidates = [
                 value for (x, y, side), value in distance.items()
-                if side == target_side and check_on_boundary(target_side, x, y)
+                if side == target_side and check_on_boundary_wall(target_side, x, y)
             ]
-            result[source_side, target_side] = min(candidates, default=inf)
-    return result
-
+            new_traversal_costs[source_side, target_side] = min(candidates, default=inf)
+    return new_traversal_costs
 
 def expand_costs(rooms, costs):
     return {name: compose_room(room["recursive"], costs) for name, room in rooms.items()}
 
-
 def workshop_distance(data, recursive_expansions):
     rooms = parse_rooms(data)
     costs = mundane_costs(rooms)
-    # The initial T grid is one composition, followed by the requested expansions.
     for _ in range(recursive_expansions + 1):
         costs = expand_costs(rooms, costs)
     return costs["T"]["W", "E"]
 
-
 def part1(data):
     return workshop_distance(data, 8)
-
 
 example = """\
 Room "T":
